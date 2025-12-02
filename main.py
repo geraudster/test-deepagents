@@ -1,36 +1,39 @@
 from deepagents import create_deep_agent
 from langchain_openai import ChatOpenAI
-# Assumption: opensearch_tools contains functions wrapping opensearch-py
-from my_custom_toolkit import opensearch_tools 
+# Assumption: tools for _cluster/health, _nodes/stats, _cat/shards
+from my_admin_toolkit import opensearch_admin_tools 
 
-# 1. Define the System Prompt (Master)
-# This corresponds to the updated text in Section 4.1, delegating to the expert.
-master_instructions = """
-You are a Senior Technical Lead responsible for generating comprehensive system analysis reports.
-You coordinate a specialized `opensearch-expert-agent` to retrieve data.
+# 1. Define the System Prompt (Master SRE)
+# Corresponds to Section 4.1
+sre_lead_instructions = """
+You are the SRE Lead for a large-scale data platform. 
+Your job is to orchestrate a diagnosis using your specialized `opensearch-infra-agent`.
 ... (rest of prompt from Section 4.1)
 """
 
 # 2. Define Sub-Agents
-# This corresponds to the new text in Section 5.1
-opensearch_expert_prompt = """
-You are an OpenSearch Data Expert and Systems Engineer.
-Your sole purpose is to interact with the OpenSearch cluster to retrieve data.
+# Corresponds to Section 5.1
+infra_expert_prompt = """
+You are an OpenSearch Infrastructure Expert. 
+Your goal is to diagnose cluster health, performance bottlenecks, and configuration errors.
+Capabilities & Tooling Protocol:
+1. Level 1: Cluster Health (get_cluster_health)
+2. Level 2: Shard Allocation (get_allocation_explain)
 ... (rest of prompt from Section 5.1)
 """
 
-opensearch_sub_agent = {
-    "name": "opensearch-expert-agent",
-    "description": "Executes DSL queries, checks indices, and manages OpenSearch data.",
-    "system_prompt": opensearch_expert_prompt,
-    "tools": opensearch_tools, # Give the specific cluster tools ONLY to this agent
+opensearch_infra_agent = {
+    "name": "opensearch-infra-agent",
+    "description": "Diagnoses cluster health, node resources, and shard allocation issues.",
+    "system_prompt": infra_expert_prompt,
+    "tools": opensearch_admin_tools, # Admin/Infra tools ONLY
 }
 
 critique_sub_agent = {
     "name": "critique-agent",
-    "description": "Critiques the final report for accuracy against the raw data.",
-    "system_prompt": "You are a senior technical editor...", # From Section 5.2
-    # No tools provided, implying file-system only access
+    "description": "Verifies the RCA report against the evidence files.",
+    "system_prompt": "You are a Senior Technical Editor...", # From Section 5.2
+    # No tools provided, implies file-system only access
 }
 
 # 3. Instantiate the Deep Agent
@@ -38,13 +41,13 @@ model = ChatOpenAI(model="gpt-4o")
 
 agent = create_deep_agent(
     model=model,
-    tools=, # Master has NO direct OpenSearch access, forcing delegation
-    system_prompt=master_instructions,
-    subagents=[opensearch_sub_agent, critique_sub_agent]
+    tools=, # Master has NO direct OpenSearch access
+    system_prompt=sre_lead_instructions,
+    subagents=[opensearch_infra_agent, critique_sub_agent]
 )
 
 # 4. Execution
-# The input message triggers the prompt's "Phase 1"
+# The input message triggers the "Incident Logging" phase
 result = agent.invoke({
-    "messages": [{"role": "user", "content": "Analyze the error rate distribution in the 'production-logs' index."}]
+    "messages":
 })
